@@ -63,3 +63,5 @@ inline int rgbDist(const uint8_t* a, const uint8_t* b) {
 extern std::vector<Frame> gFrames;   // 定义在 editor_loader.cpp
 extern int gCur;                     // 定义在 sprite_editor.cpp
 extern bool gOnion;                  // 定义在 sprite_editor.cpp
+extern bool gUseOffset;               // 整包是否带偏移量，定义在 editor_loader.cpp
+extern std::string gStatus;          // 保存/打包后的反馈状态，定义在 editor_loader.cpp

@@ -53,6 +53,7 @@ static void buildUI() {
             if (pickFolder(d, gDir)) { if (loadDir(d)) { gDir = d; saveConfig(); } }
         }
         ImGui::TextWrapped("源目录: %s", gDir.c_str());
+        ImGui::Checkbox("带偏移量", &gUseOffset);
         if (ImGui::Button("手动选择 pos.txt")) {
             std::string f;
             if (pickFile(f, gDir)) {
@@ -74,9 +75,15 @@ static void buildUI() {
         if (spkNameBuf[0] == '\0') strncpy(spkNameBuf, gSpkName.c_str(), sizeof(spkNameBuf) - 1);
         ImGui::SetNextItemWidth(-1.f);
         if (ImGui::InputText("SPK 文件名", spkNameBuf, sizeof(spkNameBuf))) gSpkName = spkNameBuf;
-        if (ImGui::Button("重新打包 sprites.spk")) writeSpkToDir(gOutDir);
-        if (ImGui::Button("保存 PNG + pos.txt")) saveAllToDir(gOutDir);
+        if (ImGui::Button("打包")) writeSpkToDir(gOutDir);
+        if (ImGui::Button("保存 PNG")) saveAllToDir(gOutDir);
         ImGui::EndDisabled();
+        if (!gStatus.empty()) {
+            bool fail = gStatus.rfind("失败", 0) == 0;
+            ImGui::PushStyleColor(ImGuiCol_Text, fail ? ImVec4(1.f, 0.3f, 0.3f, 1.f) : ImVec4(0.3f, 1.f, 0.5f, 1.f));
+            ImGui::TextWrapped("%s", gStatus.c_str());
+            ImGui::PopStyleColor();
+        }
 
         if (gFrames.empty()) {
             ImGui::Separator();

@@ -1,9 +1,11 @@
 local sprite = require("sprite_loader")
-local spk_path = "build/sprites.spk"
+local spk_path = "sprites.spk"
 local cache = {}
 local spkLoader = {}
 local pngLoadTime = 0
 local spkLoadTime = 0
+-- 整包偏移标志：由 SPK 头决定，true=套 232/328，false=偏移默认 0,0
+local spkUseOffset = true
 
 -- SPK加载，保留你原版逻辑，存入原始off_x/off_y
 function spkLoader.loadAll(spkPath)
@@ -11,6 +13,7 @@ function spkLoader.loadAll(spkPath)
         return cache[spkPath]
     end
     local frameInfo = sprite.loadHeader(spkPath)
+    spkUseOffset = frameInfo.use_offset ~= false
     local frameList = {}
     local f = love.filesystem.newFile(spkPath)
     f:open("r")
@@ -24,10 +27,19 @@ function spkLoader.loadAll(spkPath)
         local rawRGBA = f:read(size)
         local imgData = love.image.newImageData(w, h, "rgba8", rawRGBA)
         local tex = love.graphics.newImage(imgData)
+        local offX, offY
+        if spkUseOffset then
+            offX = 232 - item.off_x
+            offY = 328 - item.off_y
+        else
+            -- 无偏移：锚点即左上角，不套 232/328
+            offX = 0
+            offY = 0
+        end
         frameList[idx] = {
             tex = tex,
-            off_x = 232 - item.off_x,
-            off_y = 328 - item.off_y,
+            off_x = offX,
+            off_y = offY,
             w = w,
             h = h,
         }
@@ -83,7 +95,6 @@ local spkArr
 local frame = 1
 local timer = 0
 function love.load()
-    loadPosTxt()
     loadPNGFrames()
 
     local spkStart = love.timer.getTime()
@@ -92,13 +103,20 @@ function love.load()
     print(string.format("SPK loaded, time: %.2f ms", spkCostMs))
     spkLoadTime = spkCostMs
 
+    if spkUseOffset then
+        loadPosTxt()
+    else
+        print("use_offset=0: pos.txt skipped, PNG reference offset defaults to 0,0")
+    end
+
     -- ========== load阶段一次性打印全部帧对比（只在启动打印一次） ==========
     print("\n===== ALL FRAME POS COMPARE =====")
     for i=1,242 do
-        local p = posList[i]
         local s = spkArr[i]
-        if p and s then
-            print(string.format("frame %03d | POS: %d %d | SPK: %d %d", i, p.x, p.y, s.off_x, s.off_y))
+        local px = posList[i] and posList[i].x or 0
+        local py = posList[i] and posList[i].y or 0
+        if s then
+            print(string.format("frame %03d | POS: %d %d | SPK: %d %d", i, px, py, s.off_x, s.off_y))
         else
             print("frame "..i.." missing data")
         end
@@ -126,23 +144,25 @@ function love.draw()
     local pngTex = pngList[frame]
     local spkF = spkArr[frame]
     -- 左侧：原始PNG
-    if pInfo and pngTex then
+    if pngTex then
+        local px = pInfo and pInfo.x or 0
+        local py = pInfo and pInfo.y or 0
         local drawX = 150
         local drawY = 200
-        -- 绘制图片，锚点偏移：原图off_x/off_ypngList
-        love.graphics.draw(pngTex, drawX, drawY, 0, 1,1, pInfo.x, pInfo.y)
+        -- 绘制图片，锚点偏移：无偏移包时 px/py 兜底 0,0
+        love.graphics.draw(pngTex, drawX, drawY, 0, 1,1, px, py)
         -- 包围盒
         local w = pngTex:getWidth()
         local h = pngTex:getHeight()
-        local rectX = drawX - pInfo.x
-        local rectY = drawY - pInfo.y
+        local rectX = drawX - px
+        local rectY = drawY - py
         love.graphics.setColor(0,1,0) --绿色框 PNG
         love.graphics.rectangle("line", rectX, rectY, w, h)
         -- 红色锚点圆点
         love.graphics.setColor(1,0,0)
         love.graphics.circle("fill", drawX, drawY,3)
         love.graphics.setColor(1,1,1)
-        love.graphics.print(string.format("PNG frame %d | off_x=%d off_y=%d", frame, pInfo.x, pInfo.y), 50,250)
+        love.graphics.print(string.format("PNG frame %d | off_x=%d off_y=%d", frame, px, py), 50,250)
     end
     -- 右侧：SPK打包图
     if spkF then

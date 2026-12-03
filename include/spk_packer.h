@@ -7,14 +7,6 @@
 #include <vector>
 #include <regex>
 
-enum class Channel
-{
-    R = 0,
-    G = 1,
-    B = 2,
-    A = 3
-};
-
 inline bool comparePngName(const std::string& a, const std::string& b)
 {
     static const std::regex reg(R"(^(\d+)\.png$)"); // 只编译一次
@@ -25,46 +17,44 @@ inline bool comparePngName(const std::string& a, const std::string& b)
     return numA < numB;
 }
 
-// 1字节对齐，和读取端完全一致
+// ===================== SPK B 精简格式 =====================
+// 文件头: uint32 total, uint8 use_offset(1=有偏移, 0=无偏移)
+// 条目按整包标志二选一；像素 RGBA8888 顺序存放，块长 = w*h*4。
+// 不存 offset / data_size / format，读端顺序推算。
 #pragma pack(push, 1)
-struct SpriteEntry
+// 有偏移条目：宽 高 + 两个偏移
+struct SpriteEntryOff
 {
     uint32_t width;
     uint32_t height;
     int32_t  off_x;
     int32_t  off_y;
-    uint64_t offset;
-    uint32_t data_size;
-    uint32_t format;
+};
+// 无偏移条目：只存宽高
+struct SpriteEntryPlain
+{
+    uint32_t width;
+    uint32_t height;
 };
 #pragma pack(pop)
 
 /**
- * @brief 扫描目录下所有PNG，打包生成spk精灵包
- * @param input_dir 输入PNG所在目录
- * @param output_spk_path 输出spk文件路径
- * @return 0成功，非0失败
+ * @brief 扫描目录下所有 PNG，打包生成 spk 精灵包
+ * @param input_dir 输入 PNG 所在目录
+ * @param output_spk_path 输出 spk 文件路径
+ * @param use_offset 是否带偏移量（读 pos.txt 并写入 off_x/off_y）
+ * @return 0 成功，非 0 失败
  */
-int pack_sprites_to_spk(const std::string& input_dir, const std::string& output_spk_path,bool export_modified_png);
+int pack_sprites_to_spk(const std::string& input_dir, const std::string& output_spk_path, bool use_offset);
 
 /**
- * @brief 将RGBA8888像素数据保存为PNG文件
- * @param out_path 输出png完整路径
- * @param rgba 像素buffer RGBA8888
+ * @brief 将 RGBA8888 像素数据保存为 PNG 文件
+ * @param out_path 输出 png 完整路径
+ * @param rgba 像素 buffer RGBA8888
  * @param w 宽度
  * @param h 高度
- * @return true成功，false失败
+ * @return true 成功，false 失败
  */
 bool save_png(const std::string& out_path, const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h);
-
-/**
- * @brief 通道替换：源通道数值 > threshold 的像素，把源通道颜色写入目标通道
- * @param rgba_data RGBA8888像素缓冲区
- * @param pixel_count 像素总数 = w * h
- * @param src_channel 源通道枚举
- * @param dst_channel 目标通道枚举
- * @param threshold 阈值(0~255)：src通道值大于该阈值才执行替换
- */
-void channel_replace(uint8_t* rgba_data,size_t pixel_count,Channel src_channel,Channel dst_channel,uint8_t threshold);
 
 #endif
