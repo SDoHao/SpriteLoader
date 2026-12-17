@@ -57,7 +57,7 @@ SpriteLoader/
 
 ## 功能说明
 
-1. **`spk_packer.exe`**：CLI 打包工具，读取目录下按数字命名的序列 PNG（`0.png,1.png,...`）；`use_offset=1` 时额外读 `pos.txt` 写入偏移，`use_offset=0` 时条目不存偏移。
+1. **`spk_packer.exe`**：CLI 打包工具，读取目录下按数字命名的序列 PNG（`0.png,1.png,...`）；`use_offset=1` 时额外读 `pos.txt` 写入偏移，`use_offset=0` 时条目不存偏移。支持 `--append` 向已有 SPK 末尾追加单张 / 目录帧，分 `mem`（整包内存重组，默认）与 `--stream`（文件级逐块搬运，省内存）两种模式。
    > 文件排序使用**数字自然排序**，不用字符串字典序，保证帧顺序正确。
 2. **`sprite_loader.dll`**：LÖVE2D Lua C 扩展，在 Lua 端读取 SPK 包，解析帧头与 RGBA 原始像素；整包偏移标志只在顶层 `frameInfo.use_offset` 回传一份。
 3. **`main.lua`**：LÖVE2D 测试程序，左右分屏对比原始 PNG 与 SPK 渲染，输出加载耗时、帧偏移校验；按整包标志决定是否套用偏移换算。
@@ -74,16 +74,50 @@ SpriteLoader/
 ### ① 编译打包器 spk_packer.exe
 
 ```bash
-g++ packer.cpp src/spk_packer.cpp src/lodepng.cpp -o spk_packer.exe -O2 -static-libgcc -std=c++17 -Iinclude
+g++ packer.cpp src/spk_packer.cpp src/lodepng.cpp -o spk_packer.exe -O2 -static -static-libgcc -static-libstdc++ -std=c++17 -Iinclude
 ```
 
-CLI 用法：
+> `-static` 把 libstdc++ / libgcc / winpthread 全部静态打入，产物不依赖 MinGW 运行时 DLL，可直接在别的机器跑。
+
+#### 整包打包
 
 ```bash
 spk_packer.exe <输入目录> [输出.spk] [偏移标志 1/0]
 ```
 
-- 输出文件缺省 `sprites.spk`；偏移标志缺省 `1`（有偏移），传 `0` 打无偏移包。
+| 参数 | 说明 | 缺省 |
+|---|---|---|
+| `<输入目录>` | 含 `0.png~N.png` 的目录 | 必填 |
+| `[输出.spk]` | 输出包路径 | `sprites.spk` |
+| `[偏移标志 1/0]` | `1`=读 `pos.txt` 写偏移，`0`=无偏移条目 | `1` |
+
+#### 追加帧（append）
+
+向已有 SPK **末尾**追加新帧，旧帧条目 / 偏移 / 像素原样保留，不依赖旧 PNG 目录，追加后直接覆盖旧包。
+
+```bash
+# 单张追加
+spk_packer.exe --append 旧包.spk --single 新帧.png [off_x off_y] [--stream]
+
+# 多张追加（目录内数字 PNG 自然排序）
+spk_packer.exe --append 旧包.spk --multi 新帧目录 [--stream]
+```
+
+| 参数 | 说明 |
+|---|---|
+| `--append 旧包.spk` | 要追加的已有 SPK 路径；文件不存在则报错退出，不新建 |
+| `--single 新帧.png` | 追加单张 PNG |
+| `--multi 新帧目录` | 追加目录内全部数字 PNG，按数字自然排序 |
+| `off_x off_y` | 仅 `--single` 且旧包带偏移时生效，两个整数；缺省 `0,0` |
+| `--stream` | 切文件级搬运模式；不带则为默认 `mem` 模式（位置不限） |
+
+- **偏移标志全程以旧包为准**：命令行不传 `use_offset`，不支持同包混排；旧包无偏移时，新帧偏移强制 `0,0`，单张传入的 `off_x off_y` 被忽略。
+- 多张目录：旧包带偏移时读 `pos.txt` 按帧序对齐；`pos.txt` 缺失或行数不足，对应帧补 `0,0`；旧包无偏移则忽略 `pos.txt`，全部 `0,0`。
+- 追加模式：
+  - `mem`（默认）：旧包条目 + 像素整包读入内存重组，内存占用 ≈ 旧包大小，常规包用这个；
+  - `--stream`：文件级逐块搬运，旧像素不进内存（1MB 缓冲从尾往前后移），内存 ≈ 旧条目表 + 块缓冲，用于将来 1G 大包；代价是旧像素在文件里多搬一趟，IO 更重。
+- **安全**：追加前旧包自动备份为 `旧包.spk.bak`；mem 模式先写 `.tmp`、自校验（帧数 / 条目数 / 像素字节总数 `Σ(w*h*4)`）通过再替换；stream 模式校验失败从 `.bak` 回滚。
+- **失败行为**：旧包不存在、目录无 PNG、PNG 解码失败时打印 `Error:` 并返回非 0，旧包保持原样。
 
 ### ② 编译 Lua 扩展 sprite_loader.dll
 

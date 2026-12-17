@@ -13,7 +13,7 @@ add_executable(spk_packer
     src/lodepng.cpp
 )
 target_compile_options(spk_packer PRIVATE -O2)
-target_link_options(spk_packer PRIVATE -static-libgcc)
+target_link_options(spk_packer PRIVATE -static -static-libgcc -static-libstdc++)
 
 # # Lua C 模块 sprite_loader.dll
 # add_library(sprite_loader SHARED src/sprite_loader.cpp)

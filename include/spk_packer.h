@@ -57,4 +57,66 @@ int pack_sprites_to_spk(const std::string& input_dir, const std::string& output_
  */
 bool save_png(const std::string& out_path, const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h);
 
+// ===================== 追加（append）相关 =====================
+
+// 待追加的一帧：解码后的 RGBA + 宽高 + 偏移
+struct NewFrame {
+    std::vector<uint8_t> rgba;
+    uint32_t w = 0;
+    uint32_t h = 0;
+    int32_t ox = 0;
+    int32_t oy = 0;
+};
+
+// 旧包单条目
+struct SpkEntry {
+    uint32_t w = 0;
+    uint32_t h = 0;
+    int32_t ox = 0;
+    int32_t oy = 0;
+};
+
+// 旧包解析结果：条目表 + 像素区布局（旧像素是否入内存由追加模式决定）
+struct SpkInfo {
+    uint32_t total = 0;
+    bool use_offset = false;
+    uint32_t entry_size = 0;          // 16=带偏移，8=无偏移
+    std::vector<SpkEntry> entries;
+    size_t pixel_start = 0;            // 旧像素区起始偏移
+    size_t pixel_size = 0;            // 旧像素区字节总数
+};
+
+/**
+ * @brief 解析旧 spk 包头与条目表，推算像素区布局（不把旧像素读入内存）
+ * @param spk_path 旧 spk 路径
+ * @param info 输出解析结果
+ * @param err 失败时的错误描述
+ * @return true 成功，false 失败
+ */
+bool parse_spk(const std::string& spk_path, SpkInfo& info, std::string& err);
+
+/**
+ * @brief 向已有 spk 末尾追加新帧（旧帧条目/偏移/像素原样保留，不依赖旧 PNG 目录）
+ * @param spk_path 旧 spk 路径，追加后直接覆盖
+ * @param frames 待追加帧列表
+ * @param stream true=文件级逐块搬运（省内存），false=整包读入内存重组
+ * @param err 失败时的错误描述
+ * @return 0 成功，非 0 失败
+ */
+int append_to_spk(const std::string& spk_path,
+                  std::vector<NewFrame>& frames,
+                  bool stream,
+                  std::string& err);
+
+/**
+ * @brief 解码单张 PNG 为新帧（偏移由调用方按旧包标志决定）
+ */
+bool decode_png_file(const std::string& png_path, NewFrame& fr, std::string& err);
+
+/**
+ * @brief 扫描目录内数字 PNG 自然排序解码；use_offset 时读 pos.txt 对齐，不足补 0,0
+ */
+bool collect_frames_from_dir(const std::string& dir, bool use_offset,
+                              std::vector<NewFrame>& frames, std::string& err);
+
 #endif
